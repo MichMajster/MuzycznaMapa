@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MuzycznaMapa.API.Data; // AppDbContext
+using MuzycznaMapa.API.Services;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +13,13 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // kontrolery i CORS (React)
 builder.Services.AddControllers();
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<IGeoResolver, GeoJsonRegionResolver>();
+builder.Services.AddScoped<TileRegionService>();
+builder.Services.AddHttpClient<VideoService>();
+builder.Services.AddScoped<StatsRebuildService>();
+builder.Services.AddScoped<SongStatsService>();
+
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowReact", policy =>
@@ -22,6 +31,7 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+app.Services.GetRequiredService<IGeoResolver>(); // wczytaj granice przy starcie, nie przy 1. zapytaniu
 
 app.UseRouting();
 app.UseCors("AllowReact");

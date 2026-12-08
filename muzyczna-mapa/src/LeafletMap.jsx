@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css'; // bez tego mapa wyświetla się rozjechanie
 import GridLayer from './GridLayer';
+import BoundariesLayer from './BoundariesLayer';
 
 // Domyślne poprawienie ikony Markera w Leaflet React
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
@@ -40,7 +41,7 @@ function RecenterMap({ lat, lng }) {
   return null;
 }
 
-export default function LeafletMap({ zoom = 15, onSelectTile, tileCounts, onCellsVisible, onOpenLeftPanel }) {
+export default function LeafletMap({ zoom = 15, onSelectTile, tileCounts, onCellsVisible, onOpenLeftPanel, onSelectRegion }) {
 // export default function LeafletMap({ coords, zoom = 15 }) {
   const [coords, setCoords] = useState(null); // koordynaty GPS { lat, lng }
   const [status, setStatus] = useState('Pobieranie lokalizacji...');
@@ -77,7 +78,7 @@ export default function LeafletMap({ zoom = 15, onSelectTile, tileCounts, onCell
   
   // canvas renderer z większym zapasem poza ekranem (domyślnie 0.1) -
   // dzięki temu kafelki dodane w trakcie przeciągania od razu mają gdzie się narysować
-  const canvasRenderer = useMemo(() => L.canvas({ padding: 1 }), []);
+  const canvasRenderer = useMemo(() => L.canvas({ padding: 0.4 }), []);
  
   return (
     // kontener MUSI mieć wysokość, inaczej mapa jest niewidoczna
@@ -89,10 +90,13 @@ export default function LeafletMap({ zoom = 15, onSelectTile, tileCounts, onCell
         scrollWheelZoom={true}
         renderer={canvasRenderer}
         style={{ height: '100%', width: '100%' }}
+        
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        <BoundariesLayer onSelectRegion={onSelectRegion} 
         />
         <GridLayer
           onSelectTile={onSelectTile}

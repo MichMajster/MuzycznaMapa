@@ -22,6 +22,63 @@ namespace MuzycznaMapa.API.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("MuzycznaMapa.API.Models.CountrySongStat", b =>
+                {
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("VideoId")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<long>("Count")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CountryCode", "VideoId");
+
+                    b.HasIndex("CountryCode", "Count", "VideoId")
+                        .IsDescending(false, true, false)
+                        .HasDatabaseName("ix_country_song_stats_rank");
+
+                    b.ToTable("country_song_stats", (string)null);
+                });
+
+            modelBuilder.Entity("MuzycznaMapa.API.Models.RegionSongStat", b =>
+                {
+                    b.Property<string>("RegionCode")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<string>("VideoId")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<long>("Count")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("RegionCode", "VideoId");
+
+                    b.HasIndex("CountryCode");
+
+                    b.HasIndex("RegionCode", "Count", "VideoId")
+                        .IsDescending(false, true, false)
+                        .HasDatabaseName("ix_region_song_stats_rank");
+
+                    b.ToTable("region_song_stats", (string)null);
+                });
+
             modelBuilder.Entity("MuzycznaMapa.API.Models.Song", b =>
                 {
                     b.Property<int>("Id")
@@ -30,8 +87,16 @@ namespace MuzycznaMapa.API.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RegionCode")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
 
                     b.Property<string>("TileId")
                         .IsRequired()
@@ -50,6 +115,77 @@ namespace MuzycznaMapa.API.Migrations
                     b.HasIndex("TileId");
 
                     b.ToTable("Songs");
+                });
+
+            modelBuilder.Entity("MuzycznaMapa.API.Models.TileRegion", b =>
+                {
+                    b.Property<string>("TileId")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("GeoVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("RegionCode")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)");
+
+                    b.Property<DateTime>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TileId");
+
+                    b.HasIndex("GeoVersion");
+
+                    b.ToTable("tile_regions", (string)null);
+                });
+
+            modelBuilder.Entity("MuzycznaMapa.API.Models.Video", b =>
+                {
+                    b.Property<string>("VideoId")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("TitleCheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("VideoId");
+
+                    b.ToTable("videos", (string)null);
+                });
+
+            modelBuilder.Entity("MuzycznaMapa.API.Models.WorldSongStat", b =>
+                {
+                    b.Property<string>("VideoId")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<long>("Count")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("VideoId");
+
+                    b.HasIndex("Count", "VideoId")
+                        .IsDescending(true, false)
+                        .HasDatabaseName("ix_world_song_stats_rank");
+
+                    b.ToTable("world_song_stats", (string)null);
                 });
 #pragma warning restore 612, 618
         }

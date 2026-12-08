@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MuzycznaMapa.API.Data;
 using MuzycznaMapa.API.Models;
+using MuzycznaMapa.API.Services;
 
 namespace MuzycznaMapa.API.Controllers;
 // using System;
@@ -20,11 +21,22 @@ public class QueueController : ControllerBase
 
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly TileRegionService _tileRegions;
+    private readonly VideoService _videos;
+    private readonly SongStatsService _stats;
 
-    public QueueController(AppDbContext context, IMemoryCache cache)
+    public QueueController(
+        AppDbContext context,
+        IMemoryCache cache,
+        TileRegionService tileRegions,
+        VideoService videos,
+        SongStatsService stats)
     {
         _context = context;
         _cache = cache;
+        _tileRegions = tileRegions;
+        _videos = videos;
+        _stats = stats;
     }
 
     private static string ChunkKey(int cx, int cy)
@@ -79,7 +91,7 @@ public class QueueController : ControllerBase
         return Ok(counts);
     }
 
-    // GET: api/queue/53_10
+    // GET: api/queue/16_36000_21000
     [HttpGet("{tileId}")]
     public async Task<IActionResult> GetQueue(string tileId)
     {
@@ -97,44 +109,86 @@ public class QueueController : ControllerBase
         return Ok(songs);
     }
 
-    // POST: api/queue/53_10
+    // POST: api/queue/16_36000_21000
     [HttpPost("{tileId}")]
-    public async Task<IActionResult> AddSong(string tileId, [FromBody] SongDto songDto)
+    public async Task<IActionResult> AddSong(string tileId, [FromBody] SongDto songDto, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(songDto.VideoId))
+        var videoId = songDto.VideoId?.Trim();
+
+        if (!VideoService.IsValidVideoId(videoId))
         {
-            return BadRequest(new { message = "Brak VideoId" });
+            return BadRequest(new { message = "Nieprawidłowe VideoId" });
+        }
+        if (!TileRegionService.IsValidTileId(tileId))
+        {
+            return BadRequest(new { message = "Nieprawidłowy kafelek" });
         }
 
-        var newSong = new Song
+        // zapytania, które mogą trwać (sieć, geometria), robimy PRZED transakcją
+        var video = await _videos.EnsureAsync(videoId!, ct);
+        if (!video.IsAvailable)
+        {
+            return BadRequest(new { message = "Film jest niedostępny albo nie można go osadzić" });
+        }
+
+        var geo = await _tileRegions.GetOrResolveAsync(tileId, ct);
+
+        // piosenka i liczniki zmieniają się razem albo wcale
+        await using var tx = await _context.Database.BeginTransactionAsync(ct);
+
+        _context.Songs.Add(new Song
         {
             TileId = tileId,
-            VideoId = songDto.VideoId,
-            Title = songDto.Title,
+            VideoId = videoId!,
+            Title = video.Title ?? $"Piosenka ({videoId})", // tytuł z serwera, nie od klienta
+            CountryCode = geo.CountryCode,
+            RegionCode = geo.RegionCode,
             CreatedAt = DateTime.UtcNow
-        };
+        });
+        await _context.SaveChangesAsync(ct);
 
-        _context.Songs.Add(newSong);
-        await _context.SaveChangesAsync();
+        await _stats.ApplyAsync(videoId!, geo.CountryCode, geo.RegionCode, +1, ct);
+
+        await tx.CommitAsync(ct);
+
         InvalidateChunk(tileId);
 
         return await GetQueue(tileId);
     }
 
-    // DELETE: api/queue/53_10/...
+    // DELETE: api/queue/16_36000_21000/{videoId}
     [HttpDelete("{tileId}/{videoId}")]
-    public async Task<IActionResult> RemoveSong(string tileId, string videoId)
+    public async Task<IActionResult> RemoveSong(string tileId, string videoId, CancellationToken ct)
     {
         var songsToRemove = await _context.Songs
             .Where(s => s.TileId == tileId && s.VideoId == videoId)
-            .ToListAsync();
+            .ToListAsync(ct);
 
-        if (songsToRemove.Any())
+        if (songsToRemove.Count == 0)
         {
-            _context.Songs.RemoveRange(songsToRemove);
-            await _context.SaveChangesAsync();
-            InvalidateChunk(tileId);
+            return Ok();
         }
+
+        await using var tx = await _context.Database.BeginTransactionAsync(ct);
+
+        _context.Songs.RemoveRange(songsToRemove);
+        await _context.SaveChangesAsync(ct);
+
+        // normalnie wszystkie piosenki z jednego kafelka mają ten sam kraj/region (jedna grupa);
+        // grupy przetwarzamy w stałej kolejności, żeby uniknąć zakleszczeń
+        var groups = songsToRemove
+            .GroupBy(s => new { s.CountryCode, s.RegionCode })
+            .OrderBy(g => g.Key.CountryCode, StringComparer.Ordinal)
+            .ThenBy(g => g.Key.RegionCode, StringComparer.Ordinal);
+
+        foreach (var group in groups)
+        {
+            await _stats.ApplyAsync(videoId, group.Key.CountryCode, group.Key.RegionCode, -group.Count(), ct);
+        }
+
+        await tx.CommitAsync(ct);
+
+        InvalidateChunk(tileId);
 
         return Ok();
     }
